@@ -6,15 +6,21 @@ export async function generateSummary(title: string, body: string): Promise<stri
     return "Error: API Key missing. Please add GOOGLE_AI_API_KEY to your .env.local file.";
   }
 
-  // List of models to try in order of preference
-  const models = ["gemini-1.5-flash", "gemini-1.5-pro", "gemini-pro"];
+  // List of models to try in order of preference (Verified for 2026 availability)
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3-flash-preview", "gemini-pro-latest"];
+  let lastError = "No models attempted";
   
   for (const modelName of models) {
     try {
       console.log(`🤖 Attempting AI Summary with model: ${modelName}...`);
       
+      // Use v1beta for previews like gemini-3, v1 for others
+      const apiVersion = modelName.includes("preview") ? "v1beta" : "v1";
+
+
+      
       const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/${apiVersion}/models/${modelName}:generateContent?key=${apiKey}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -41,14 +47,18 @@ export async function generateSummary(title: string, body: string): Promise<stri
         console.log(`✅ AI Summary successfully generated using ${modelName}`);
         return text;
       } else {
-        console.warn(`⚠️ Model ${modelName} failed or returned empty. Error:`, JSON.stringify(data));
+        const errorMsg = data.error?.message || "Unknown API error";
+        lastError = `Model ${modelName} failed: ${errorMsg}`;
+        console.warn(`⚠️ ${lastError}`, JSON.stringify(data));
         // Continue to next model
       }
-    } catch (err) {
-      console.error(`❌ Fetch error for model ${modelName}:`, err);
+    } catch (err: any) {
+      lastError = `Fetch error for ${modelName}: ${err.message || String(err)}`;
+      console.error(`❌ ${lastError}`);
       // Continue to next model
     }
   }
 
-  return "Error: AI generation failed after multiple attempts. Please check your API key and quota in Google AI Studio.";
+  return `Error: AI generation failed. Last error: ${lastError}. Please check your API key and quota in Google AI Studio.`;
 }
+
